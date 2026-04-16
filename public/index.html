@@ -103,9 +103,6 @@
       if (!name) return;
       teamName = name;
       socket.emit('join-team', teamName);
-      joinScreen.classList.add('hidden');
-      gameScreen.classList.remove('hidden');
-      teamDisplay.textContent = teamName;
     }
 
     submitBtn.addEventListener('click', submitAnswer);
@@ -156,7 +153,24 @@
       timerInterval = setInterval(tick, 200);
     }
 
+    // Auto-rejoin from localStorage
+    const savedTeam = localStorage.getItem('chgk-team-name');
+    if (savedTeam) {
+      teamNameInput.value = savedTeam;
+      teamName = savedTeam;
+      socket.emit('join-team', savedTeam);
+    }
+
+    // Successful join — show game screen
     socket.on('game-state', (state) => {
+      if (teamName && joinScreen && !joinScreen.classList.contains('hidden')) {
+        // First game-state after join = success
+        localStorage.setItem('chgk-team-name', teamName);
+        joinScreen.classList.add('hidden');
+        gameScreen.classList.remove('hidden');
+        teamDisplay.textContent = teamName;
+      }
+
       if (state.part > 0) {
         partDisplay.textContent = `Тур ${state.part} · Вопрос ${state.currentQuestion}/${state.totalQuestions}`;
       }
@@ -190,6 +204,15 @@
         currentAnswer = '';
         answerStatus.classList.add('hidden');
       }
+    });
+
+    socket.on('join-error', (msg) => {
+      alert(msg);
+      // Clear saved name so user can retry with a different game
+      localStorage.removeItem('chgk-team-name');
+      teamName = '';
+      joinScreen.classList.remove('hidden');
+      gameScreen.classList.add('hidden');
     });
   </script>
 </body>

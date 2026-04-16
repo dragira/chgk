@@ -6,6 +6,9 @@
   <title>ЧГК — Админ</title>
   <link rel="stylesheet" href="style.css">
   <style>
+    .admin-screen { display: none; }
+    .admin-screen.active { display: flex; }
+
     .admin-controls {
       display: flex;
       gap: 12px;
@@ -16,18 +19,22 @@
       padding: 12px 24px;
       font-size: 1rem;
     }
-    .admin-controls button.primary {
-      background: #2563eb;
+    button.primary { background: #2563eb; }
+    button.primary:hover:not(:disabled) { background: #1d4ed8; }
+    button.danger { background: #dc2626; }
+    button.danger:hover:not(:disabled) { background: #b91c1c; }
+    button.secondary { background: #475569; }
+    button.secondary:hover:not(:disabled) { background: #334155; }
+    button.back-btn {
+      background: none;
+      border: 1px solid #475569;
+      padding: 8px 16px;
+      font-size: 0.9rem;
+      width: auto;
+      margin-bottom: 16px;
     }
-    .admin-controls button.primary:hover {
-      background: #1d4ed8;
-    }
-    .admin-controls button.danger {
-      background: #dc2626;
-    }
-    .admin-controls button.danger:hover {
-      background: #b91c1c;
-    }
+    button.back-btn:hover { background: #1e293b; }
+
     .teams-table {
       width: 100%;
       border-collapse: collapse;
@@ -46,16 +53,14 @@
     .teams-table tr:nth-child(even) {
       background: rgba(255,255,255,0.03);
     }
-    .answer-cell {
-      min-width: 120px;
-    }
-    .answer-cell.has-answer {
-      background: rgba(34, 197, 94, 0.15);
-    }
-    .answer-cell.no-answer {
-      color: #64748b;
-      font-style: italic;
-    }
+    .answer-cell { min-width: 120px; cursor: pointer; user-select: none; position: relative; }
+    .answer-cell.has-answer { background: rgba(255, 255, 255, 0.05); }
+    .answer-cell.no-answer { color: #64748b; font-style: italic; cursor: default; }
+    .answer-cell.mark-correct { background: rgba(34, 197, 94, 0.25); }
+    .answer-cell.mark-correct::after { content: ' ✓'; color: #22c55e; font-weight: 700; }
+    .answer-cell.mark-incorrect { background: rgba(239, 68, 68, 0.2); }
+    .answer-cell.mark-incorrect::after { content: ' ✗'; color: #ef4444; font-weight: 700; }
+
     .admin-status {
       display: flex;
       gap: 24px;
@@ -73,21 +78,111 @@
     .phase-writing { background: #9a3412 !important; }
     .phase-paused { background: #475569 !important; }
     .phase-waiting { background: #334155 !important; }
+
     .timer-display {
       font-size: 2rem;
       font-weight: 700;
       text-align: center;
       margin: 12px 0;
     }
-    .table-scroll {
-      overflow-x: auto;
+    .table-scroll { overflow-x: auto; }
+
+    .inline-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
     }
+    .inline-form input { flex: 1; margin-bottom: 0; }
+    .inline-form button { width: auto; padding: 12px 20px; white-space: nowrap; }
+
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: #1e293b;
+      border-radius: 8px;
+      margin-bottom: 6px;
+      cursor: default;
+    }
+    .list-item.clickable { cursor: pointer; }
+    .list-item.clickable:hover { background: #253348; }
+    .list-item.active { border: 1px solid #3b82f6; }
+    .list-item .meta { color: #94a3b8; font-size: 0.9rem; }
+    .list-item button { width: auto; padding: 6px 14px; font-size: 0.85rem; }
+
+    .status-open { color: #22c55e; }
+    .status-closed { color: #64748b; }
+
+    .empty-msg {
+      color: #64748b;
+      text-align: center;
+      padding: 24px;
+      font-style: italic;
+    }
+    .round-tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 0;
+    }
+    .round-tabs button {
+      padding: 8px 18px;
+      background: #334155;
+      border-radius: 8px 8px 0 0;
+      font-size: 0.95rem;
+      width: auto;
+      border: 1px solid #334155;
+      border-bottom: none;
+    }
+    .round-tabs button:hover:not(:disabled) { background: #3b4c63; }
+    .round-tabs button.active {
+      background: #1e293b;
+      border-color: #475569;
+      color: #fff;
+    }
+    .score-col { text-align: center; font-weight: 700; }
+    .score-col.total { background: rgba(59, 130, 246, 0.15); color: #60a5fa; }
   </style>
 </head>
 <body>
-  <div class="screen">
+
+  <!-- =================== SCREEN 1: Seasons =================== -->
+  <div id="screen-seasons" class="screen admin-screen active">
+    <div class="card" style="max-width: 600px;">
+      <h1>ЧГК — Сезоны</h1>
+      <p>Выберите сезон или создайте новый</p>
+
+      <div class="inline-form">
+        <input type="text" id="season-name" placeholder="Название сезона (напр. 2025/2026)" maxlength="200" autocomplete="off">
+        <button id="btn-create-season" class="primary">Создать</button>
+      </div>
+
+      <div id="season-list"></div>
+    </div>
+  </div>
+
+  <!-- =================== SCREEN 2: Games =================== -->
+  <div id="screen-games" class="screen admin-screen">
+    <div class="card" style="max-width: 700px;">
+      <button class="back-btn" id="btn-back-seasons">← Сезоны</button>
+      <h1 id="games-title">Игры сезона</h1>
+      <p>Управляйте играми или откройте новую</p>
+
+      <div class="admin-controls">
+        <button id="btn-create-game" class="primary">Новая игра ▶</button>
+        <button id="btn-close-game" class="danger" style="display:none;">Закрыть текущую игру ■</button>
+      </div>
+
+      <div id="game-list"></div>
+    </div>
+  </div>
+
+  <!-- =================== SCREEN 3: Live Game =================== -->
+  <div id="screen-game" class="screen admin-screen">
     <div class="card" style="max-width: 1200px;">
-      <h1>ЧГК — Панель управления</h1>
+      <button class="back-btn" id="btn-back-games">← К списку игр</button>
+
+      <h1 id="game-title">Игра</h1>
 
       <div class="admin-status">
         <div class="badge" id="status-phase">Фаза: ожидание</div>
@@ -101,14 +196,34 @@
       <div class="admin-controls">
         <button id="btn-next" class="primary">Следующий вопрос ▶</button>
         <button id="btn-start-timer" class="primary" disabled>Запустить таймер ⏱</button>
+        <button id="btn-add-time" class="secondary" disabled>+20 сек ⏱</button>
+        <button id="btn-restart-timer" class="secondary" disabled>Перезапуск таймера ↻</button>
         <button id="btn-reset" class="danger">Сброс игры ↺</button>
       </div>
 
       <h2>Ответы команд</h2>
+      <div class="round-tabs" id="round-tabs"></div>
       <div class="table-scroll">
-        <table class="teams-table" id="answers-table">
+        <table class="teams-table">
           <thead id="table-head"></thead>
           <tbody id="table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================== SCREEN 4: View Past Game =================== -->
+  <div id="screen-past-game" class="screen admin-screen">
+    <div class="card" style="max-width: 1200px;">
+      <button class="back-btn" id="btn-back-games-past">← К списку игр</button>
+      <h1>Игра <span id="past-game-title"></span></h1>
+      <p id="past-game-status"></p>
+
+      <div class="round-tabs" id="past-round-tabs"></div>
+      <div class="table-scroll">
+        <table class="teams-table">
+          <thead id="past-table-head"></thead>
+          <tbody id="past-table-body"></tbody>
         </table>
       </div>
     </div>
@@ -119,8 +234,35 @@
     const socket = io();
     socket.emit('join-admin');
 
+    // --- Screen navigation ---
+    const screens = {
+      seasons: document.getElementById('screen-seasons'),
+      games: document.getElementById('screen-games'),
+      game: document.getElementById('screen-game'),
+      pastGame: document.getElementById('screen-past-game'),
+    };
+
+    let currentScreen = 'seasons';
+
+    function showScreen(name) {
+      Object.values(screens).forEach(s => s.classList.remove('active'));
+      screens[name].classList.add('active');
+      currentScreen = name;
+    }
+
+    // --- Elements ---
+    const seasonNameInput = document.getElementById('season-name');
+    const seasonList = document.getElementById('season-list');
+    const gamesTitle = document.getElementById('games-title');
+    const btnCreateGame = document.getElementById('btn-create-game');
+    const btnCloseGame = document.getElementById('btn-close-game');
+    const gameList = document.getElementById('game-list');
+    const gameTitle = document.getElementById('game-title');
+
     const btnNext = document.getElementById('btn-next');
     const btnStartTimer = document.getElementById('btn-start-timer');
+    const btnAddTime = document.getElementById('btn-add-time');
+    const btnRestartTimer = document.getElementById('btn-restart-timer');
     const btnReset = document.getElementById('btn-reset');
     const statusPhase = document.getElementById('status-phase');
     const statusQuestion = document.getElementById('status-question');
@@ -141,8 +283,89 @@
     let timerInterval = null;
     let lastState = null;
 
+    // --- Season screen ---
+    document.getElementById('btn-create-season').addEventListener('click', () => {
+      const name = seasonNameInput.value.trim();
+      if (!name) return;
+      socket.emit('create-season', name);
+      seasonNameInput.value = '';
+    });
+    seasonNameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('btn-create-season').click();
+    });
+
+    function selectSeason(id) {
+      socket.emit('select-season', id);
+      showScreen('games');
+    }
+
+    function renderSeasons(state) {
+      if (state.seasons.length === 0) {
+        seasonList.innerHTML = '<div class="empty-msg">Нет сезонов. Создайте первый!</div>';
+        return;
+      }
+      let html = '';
+      for (const s of state.seasons) {
+        html += `<div class="list-item clickable${s.active ? ' active' : ''}" onclick="selectSeason('${s.id}')">
+          <span>${escapeHtml(s.name)} <span class="meta">(${s.gameCount} игр)</span></span>
+          ${s.active ? '<span class="status-open">✓ активный</span>' : ''}
+        </div>`;
+      }
+      seasonList.innerHTML = html;
+    }
+
+    // --- Games screen ---
+    document.getElementById('btn-back-seasons').addEventListener('click', () => showScreen('seasons'));
+
+    btnCreateGame.addEventListener('click', () => {
+      socket.emit('create-game');
+    });
+    btnCloseGame.addEventListener('click', () => {
+      if (confirm('Закрыть текущую игру?')) socket.emit('close-game');
+    });
+
+    function enterGame() {
+      showScreen('game');
+    }
+
+    function viewPastGame(id) {
+      socket.emit('view-game', id);
+    }
+
+    function renderGames(state) {
+      if (!state.activeSeason) return;
+      gamesTitle.textContent = state.activeSeason.name;
+
+      const hasOpen = state.activeSeason.games.some(g => g.status === 'open');
+      btnCloseGame.style.display = hasOpen ? '' : 'none';
+
+      if (state.activeSeason.games.length === 0) {
+        gameList.innerHTML = '<div class="empty-msg">Нет игр. Создайте первую!</div>';
+        return;
+      }
+
+      let html = '';
+      for (const g of state.activeSeason.games) {
+        const statusClass = g.status === 'open' ? 'status-open' : 'status-closed';
+        const statusText = g.status === 'open' ? 'открыта' : 'закрыта';
+        const onclick = g.status === 'open'
+          ? `onclick="enterGame()"`
+          : `onclick="viewPastGame('${g.id}')"`;
+        html += `<div class="list-item clickable${g.status === 'open' ? ' active' : ''}" ${onclick}>
+          <span>Игра ${g.number} <span class="meta ${statusClass}">${statusText} · ${g.teamCount} команд · В${g.currentQuestion}</span></span>
+          <span class="meta">${g.status === 'open' ? 'Войти →' : 'Просмотр →'}</span>
+        </div>`;
+      }
+      gameList.innerHTML = html;
+    }
+
+    // --- Live game screen ---
+    document.getElementById('btn-back-games').addEventListener('click', () => showScreen('games'));
+
     btnNext.addEventListener('click', () => socket.emit('next-question'));
     btnStartTimer.addEventListener('click', () => socket.emit('start-timer'));
+    btnAddTime.addEventListener('click', () => socket.emit('add-time'));
+    btnRestartTimer.addEventListener('click', () => socket.emit('restart-timer'));
     btnReset.addEventListener('click', () => {
       if (confirm('Сбросить игру? Все ответы будут удалены.')) {
         socket.emit('reset-game');
@@ -156,7 +379,6 @@
         return;
       }
       adminTimer.classList.remove('hidden');
-
       function tick() {
         const remaining = Math.max(0, Math.ceil((timerEnd - Date.now()) / 1000));
         adminTimer.textContent = remaining + ' сек';
@@ -166,31 +388,136 @@
       timerInterval = setInterval(tick, 200);
     }
 
-    function renderTable(state) {
-      // Header: Team | Q1 | Q2 | ... | Qn (up to current question)
-      const maxQ = state.currentQuestion || 0;
+    const QUESTIONS_PER_ROUND = 12;
+    const TOTAL_ROUNDS = 3;
+
+    let activeRound = { game: 1, past: 1 };
+
+    function getRoundForQuestion(q) {
+      return Math.ceil(q / QUESTIONS_PER_ROUND);
+    }
+
+    function renderRoundTabs(tabsEl, maxQ, selectedRound, onSelect) {
+      const maxRound = Math.max(1, getRoundForQuestion(maxQ));
+      let html = '';
+      for (let r = 1; r <= maxRound; r++) {
+        const cls = r === selectedRound ? 'active' : '';
+        html += `<button class="${cls}" data-round="${r}">Тур ${r}</button>`;
+      }
+      tabsEl.innerHTML = html;
+      tabsEl.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => onSelect(parseInt(btn.dataset.round)));
+      });
+    }
+
+    function countCorrect(marks, fromQ, toQ) {
+      let count = 0;
+      for (let i = fromQ; i <= toQ; i++) {
+        if (marks && marks[i] === true) count++;
+      }
+      return count;
+    }
+
+    function renderAnswersTable(headEl, bodyEl, teams, maxQ, options = {}) {
+      const { markable = false, phase = null, currentQuestion = 0, round = 1 } = options;
+      const roundStart = (round - 1) * QUESTIONS_PER_ROUND + 1;
+      const roundEnd = Math.min(round * QUESTIONS_PER_ROUND, maxQ);
+
       let headHtml = '<tr><th>Команда</th>';
-      for (let i = 1; i <= maxQ; i++) {
+      for (let i = roundStart; i <= roundEnd; i++) {
         headHtml += `<th>В${i}</th>`;
       }
+      headHtml += `<th>Тур ${round}</th><th>Итого</th>`;
       headHtml += '</tr>';
-      tableHead.innerHTML = headHtml;
+      headEl.innerHTML = headHtml;
 
-      // Body
       let bodyHtml = '';
-      for (const team of state.teams) {
+      for (const team of teams) {
+        const marks = team.marks || {};
         bodyHtml += `<tr><td><strong>${escapeHtml(team.name)}</strong></td>`;
-        for (let i = 1; i <= maxQ; i++) {
+        for (let i = roundStart; i <= roundEnd; i++) {
           const ans = team.answers[i];
+          const mark = marks[i];
           if (ans) {
-            bodyHtml += `<td class="answer-cell has-answer">${escapeHtml(ans)}</td>`;
+            let markClass = 'has-answer';
+            if (mark === true) markClass = 'has-answer mark-correct';
+            else if (mark === false) markClass = 'has-answer mark-incorrect';
+            const timerActive = (phase === 'thinking' || phase === 'writing' || phase === 'reading') && i === currentQuestion;
+            const canMark = markable && !timerActive;
+            const onclick = canMark ? ` onclick="toggleMark('${escapeHtml(team.name)}', ${i})"` : '';
+            const cursorStyle = canMark ? '' : ' style="cursor:default"';
+            bodyHtml += `<td class="answer-cell ${markClass}"${onclick}${cursorStyle}>${escapeHtml(ans)}</td>`;
           } else {
             bodyHtml += `<td class="answer-cell no-answer">—</td>`;
           }
         }
+        const roundScore = countCorrect(marks, roundStart, roundEnd);
+        const totalScore = countCorrect(marks, 1, maxQ);
+        bodyHtml += `<td class="score-col">${roundScore}</td>`;
+        bodyHtml += `<td class="score-col total">${totalScore}</td>`;
         bodyHtml += '</tr>';
       }
-      tableBody.innerHTML = bodyHtml;
+      bodyEl.innerHTML = bodyHtml;
+    }
+
+    function toggleMark(teamName, question) {
+      // Cycle: unmarked → correct → incorrect → unmarked
+      const cg = lastState && lastState.currentGame;
+      let currentMark = undefined;
+      if (cg) {
+        const team = cg.teams.find(t => t.name === teamName);
+        currentMark = team && team.marks ? team.marks[question] : undefined;
+      }
+      let newValue;
+      if (currentMark === undefined || currentMark === null) newValue = true;   // unmarked → correct
+      else if (currentMark === true) newValue = false;                           // correct → incorrect
+      else newValue = null;                                                       // incorrect → unmarked
+      socket.emit('mark-answer', { teamName, question, correct: newValue });
+    }
+
+    function renderCurrentGame(state) {
+      if (!state.currentGame) return;
+      const cg = state.currentGame;
+
+      gameTitle.textContent = `Игра ${cg.number}`;
+      statusPhase.textContent = 'Фаза: ' + (PHASE_LABELS[state.phase] || state.phase);
+      statusPhase.className = 'badge phase-' + state.phase;
+      statusQuestion.textContent = `Вопрос: ${cg.currentQuestion}/${cg.totalQuestions}`;
+      statusPart.textContent = `Тур: ${cg.part || '—'}`;
+      statusTeams.textContent = `Команд: ${cg.teams.length}`;
+
+      btnNext.disabled = state.phase === 'thinking' || state.phase === 'writing' || cg.currentQuestion >= cg.totalQuestions;
+      btnStartTimer.disabled = state.phase !== 'reading';
+      btnAddTime.disabled = state.phase !== 'thinking' && state.phase !== 'writing';
+      btnRestartTimer.disabled = state.phase !== 'thinking' && state.phase !== 'writing' && state.phase !== 'paused';
+
+      updateAdminTimer(state.timerEnd);
+
+      // Auto-switch to current round
+      const currentRound = cg.currentQuestion > 0 ? getRoundForQuestion(cg.currentQuestion) : 1;
+      if (activeRound.game !== currentRound && cg.currentQuestion > 0) {
+        activeRound.game = currentRound;
+      }
+
+      const roundTabs = document.getElementById('round-tabs');
+      function selectGameRound(r) {
+        activeRound.game = r;
+        renderRoundTabs(roundTabs, cg.currentQuestion || 0, r, selectGameRound);
+        renderAnswersTable(tableHead, tableBody, cg.teams, cg.currentQuestion || 0, {
+          markable: true,
+          phase: state.phase,
+          currentQuestion: cg.currentQuestion,
+          round: r,
+        });
+      }
+      renderRoundTabs(roundTabs, cg.currentQuestion || 0, activeRound.game, selectGameRound);
+
+      renderAnswersTable(tableHead, tableBody, cg.teams, cg.currentQuestion || 0, {
+        markable: true,
+        phase: state.phase,
+        currentQuestion: cg.currentQuestion,
+        round: activeRound.game,
+      });
     }
 
     function escapeHtml(text) {
@@ -199,20 +526,64 @@
       return div.innerHTML;
     }
 
+    // --- Past game screen ---
+    document.getElementById('btn-back-games-past').addEventListener('click', () => showScreen('games'));
+
+    socket.on('view-game-data', (game) => {
+      showScreen('pastGame');
+      document.getElementById('past-game-title').textContent = `#${game.number}`;
+      document.getElementById('past-game-status').textContent = game.status === 'open' ? 'Открыта' : `Закрыта · ${game.teams.length} команд · ${game.currentQuestion} вопросов`;
+
+      const maxQ = game.currentQuestion || 0;
+      activeRound.past = 1;
+
+      const pastTabs = document.getElementById('past-round-tabs');
+      function renderPastWithRound(r) {
+        activeRound.past = r;
+        renderRoundTabs(pastTabs, maxQ, r, renderPastWithRound);
+        renderAnswersTable(
+          document.getElementById('past-table-head'),
+          document.getElementById('past-table-body'),
+          game.teams,
+          maxQ,
+          { round: r }
+        );
+      }
+      renderPastWithRound(1);
+    });
+
+    // --- Main state handler ---
     socket.on('admin-state', (state) => {
       lastState = state;
+      renderSeasons(state);
 
-      statusPhase.textContent = 'Фаза: ' + (PHASE_LABELS[state.phase] || state.phase);
-      statusPhase.className = 'badge phase-' + state.phase;
-      statusQuestion.textContent = `Вопрос: ${state.currentQuestion}/${state.totalQuestions}`;
-      statusPart.textContent = `Тур: ${state.part || '—'}`;
-      statusTeams.textContent = `Команд: ${state.teams.length}`;
+      if (state.activeSeason) {
+        renderGames(state);
+      }
 
-      btnNext.disabled = state.phase === 'thinking' || state.phase === 'writing' || state.currentQuestion >= state.totalQuestions;
-      btnStartTimer.disabled = state.phase !== 'reading';
+      if (state.currentGame) {
+        renderCurrentGame(state);
+        // Auto-navigate to game screen if a game is active and we just created it
+        if (currentScreen === 'games' && state.currentGame.currentQuestion === 0 && state.phase === 'waiting') {
+          // Stay on games screen — user clicks to enter
+        }
+      }
 
-      updateAdminTimer(state.timerEnd);
-      renderTable(state);
+      // If game was closed while viewing it, go back to games list
+      if (currentScreen === 'game' && !state.currentGame) {
+        showScreen('games');
+      }
+    });
+
+    // Auto-navigate: if there's an active season, go to games on load
+    socket.once('admin-state', (state) => {
+      if (state.activeSeason) {
+        showScreen('games');
+        // If there's an open game with questions in progress, go straight to game
+        if (state.currentGame && (state.currentGame.currentQuestion > 0 || state.phase !== 'waiting')) {
+          showScreen('game');
+        }
+      }
     });
   </script>
 </body>

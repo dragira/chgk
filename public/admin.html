@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ЧГК — Админ</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .admin-controls {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+    .admin-controls button {
+      padding: 12px 24px;
+      font-size: 1rem;
+    }
+    .admin-controls button.primary {
+      background: #2563eb;
+    }
+    .admin-controls button.primary:hover {
+      background: #1d4ed8;
+    }
+    .admin-controls button.danger {
+      background: #dc2626;
+    }
+    .admin-controls button.danger:hover {
+      background: #b91c1c;
+    }
+    .teams-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 16px;
+    }
+    .teams-table th, .teams-table td {
+      border: 1px solid #334155;
+      padding: 10px 14px;
+      text-align: left;
+    }
+    .teams-table th {
+      background: #1e293b;
+      position: sticky;
+      top: 0;
+    }
+    .teams-table tr:nth-child(even) {
+      background: rgba(255,255,255,0.03);
+    }
+    .answer-cell {
+      min-width: 120px;
+    }
+    .answer-cell.has-answer {
+      background: rgba(34, 197, 94, 0.15);
+    }
+    .answer-cell.no-answer {
+      color: #64748b;
+      font-style: italic;
+    }
+    .admin-status {
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      font-size: 1.1rem;
+    }
+    .admin-status .badge {
+      background: #334155;
+      padding: 6px 14px;
+      border-radius: 8px;
+    }
+    .phase-reading { background: #854d0e !important; }
+    .phase-thinking { background: #166534 !important; }
+    .phase-writing { background: #9a3412 !important; }
+    .phase-paused { background: #475569 !important; }
+    .phase-waiting { background: #334155 !important; }
+    .timer-display {
+      font-size: 2rem;
+      font-weight: 700;
+      text-align: center;
+      margin: 12px 0;
+    }
+    .table-scroll {
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="screen">
+    <div class="card" style="max-width: 1200px;">
+      <h1>ЧГК — Панель управления</h1>
+
+      <div class="admin-status">
+        <div class="badge" id="status-phase">Фаза: ожидание</div>
+        <div class="badge" id="status-question">Вопрос: —</div>
+        <div class="badge" id="status-part">Тур: —</div>
+        <div class="badge" id="status-teams">Команд: 0</div>
+      </div>
+
+      <div id="admin-timer" class="timer-display hidden"></div>
+
+      <div class="admin-controls">
+        <button id="btn-next" class="primary">Следующий вопрос ▶</button>
+        <button id="btn-start-timer" class="primary" disabled>Запустить таймер ⏱</button>
+        <button id="btn-reset" class="danger">Сброс игры ↺</button>
+      </div>
+
+      <h2>Ответы команд</h2>
+      <div class="table-scroll">
+        <table class="teams-table" id="answers-table">
+          <thead id="table-head"></thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    socket.emit('join-admin');
+
+    const btnNext = document.getElementById('btn-next');
+    const btnStartTimer = document.getElementById('btn-start-timer');
+    const btnReset = document.getElementById('btn-reset');
+    const statusPhase = document.getElementById('status-phase');
+    const statusQuestion = document.getElementById('status-question');
+    const statusPart = document.getElementById('status-part');
+    const statusTeams = document.getElementById('status-teams');
+    const adminTimer = document.getElementById('admin-timer');
+    const tableHead = document.getElementById('table-head');
+    const tableBody = document.getElementById('table-body');
+
+    const PHASE_LABELS = {
+      waiting: 'Ожидание',
+      reading: 'Чтение вопроса',
+      thinking: 'Обсуждение',
+      writing: 'Запись ответа',
+      paused: 'Пауза',
+    };
+
+    let timerInterval = null;
+    let lastState = null;
+
+    btnNext.addEventListener('click', () => socket.emit('next-question'));
+    btnStartTimer.addEventListener('click', () => socket.emit('start-timer'));
+    btnReset.addEventListener('click', () => {
+      if (confirm('Сбросить игру? Все ответы будут удалены.')) {
+        socket.emit('reset-game');
+      }
+    });
+
+    function updateAdminTimer(timerEnd) {
+      if (timerInterval) clearInterval(timerInterval);
+      if (!timerEnd) {
+        adminTimer.classList.add('hidden');
+        return;
+      }
+      adminTimer.classList.remove('hidden');
+
+      function tick() {
+        const remaining = Math.max(0, Math.ceil((timerEnd - Date.now()) / 1000));
+        adminTimer.textContent = remaining + ' сек';
+        if (remaining <= 0) clearInterval(timerInterval);
+      }
+      tick();
+      timerInterval = setInterval(tick, 200);
+    }
+
+    function renderTable(state) {
+      // Header: Team | Q1 | Q2 | ... | Qn (up to current question)
+      const maxQ = state.currentQuestion || 0;
+      let headHtml = '<tr><th>Команда</th>';
+      for (let i = 1; i <= maxQ; i++) {
+        headHtml += `<th>В${i}</th>`;
+      }
+      headHtml += '</tr>';
+      tableHead.innerHTML = headHtml;
+
+      // Body
+      let bodyHtml = '';
+      for (const team of state.teams) {
+        bodyHtml += `<tr><td><strong>${escapeHtml(team.name)}</strong></td>`;
+        for (let i = 1; i <= maxQ; i++) {
+          const ans = team.answers[i];
+          if (ans) {
+            bodyHtml += `<td class="answer-cell has-answer">${escapeHtml(ans)}</td>`;
+          } else {
+            bodyHtml += `<td class="answer-cell no-answer">—</td>`;
+          }
+        }
+        bodyHtml += '</tr>';
+      }
+      tableBody.innerHTML = bodyHtml;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    socket.on('admin-state', (state) => {
+      lastState = state;
+
+      statusPhase.textContent = 'Фаза: ' + (PHASE_LABELS[state.phase] || state.phase);
+      statusPhase.className = 'badge phase-' + state.phase;
+      statusQuestion.textContent = `Вопрос: ${state.currentQuestion}/${state.totalQuestions}`;
+      statusPart.textContent = `Тур: ${state.part || '—'}`;
+      statusTeams.textContent = `Команд: ${state.teams.length}`;
+
+      btnNext.disabled = state.phase === 'thinking' || state.phase === 'writing' || state.currentQuestion >= state.totalQuestions;
+      btnStartTimer.disabled = state.phase !== 'reading';
+
+      updateAdminTimer(state.timerEnd);
+      renderTable(state);
+    });
+  </script>
+</body>
+</html>

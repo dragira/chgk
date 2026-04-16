@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ЧГК — Игра</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Join Screen -->
+  <div id="join-screen" class="screen">
+    <div class="card">
+      <h1>ЧГК Таймер</h1>
+      <p>Введите название команды</p>
+      <input type="text" id="team-name" placeholder="Название команды" maxlength="100" autocomplete="off">
+      <button id="join-btn">Присоединиться</button>
+    </div>
+  </div>
+
+  <!-- Game Screen -->
+  <div id="game-screen" class="screen hidden">
+    <div class="header">
+      <span id="team-display"></span>
+      <span id="part-display"></span>
+    </div>
+
+    <div class="game-card">
+      <div id="waiting-msg" class="phase-msg">
+        <h2>Ожидание начала игры…</h2>
+        <p>Игра скоро начнётся</p>
+      </div>
+
+      <div id="reading-msg" class="phase-msg hidden">
+        <h2>Вопрос <span id="q-number"></span></h2>
+        <p class="subtitle">Слушайте вопрос…</p>
+      </div>
+
+      <div id="active-area" class="hidden">
+        <h2>Вопрос <span id="q-number-active"></span></h2>
+
+        <div id="timer-container">
+          <div id="timer-ring">
+            <svg viewBox="0 0 120 120">
+              <circle class="timer-bg" cx="60" cy="60" r="54" />
+              <circle id="timer-progress" class="timer-fg" cx="60" cy="60" r="54" />
+            </svg>
+            <div id="timer-text">60</div>
+          </div>
+          <div id="phase-label">Обсуждение</div>
+        </div>
+
+        <div id="answer-area">
+          <input type="text" id="answer-input" placeholder="Ваш ответ…" maxlength="500" autocomplete="off">
+          <button id="submit-btn">Ответить</button>
+        </div>
+        <div id="answer-status" class="hidden"></div>
+      </div>
+
+      <div id="paused-msg" class="phase-msg hidden">
+        <h2>Вопрос <span id="q-number-paused"></span></h2>
+        <p>Время вышло. Ждём следующий вопрос…</p>
+        <div id="your-answer"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+
+    const joinScreen = document.getElementById('join-screen');
+    const gameScreen = document.getElementById('game-screen');
+    const teamNameInput = document.getElementById('team-name');
+    const joinBtn = document.getElementById('join-btn');
+    const teamDisplay = document.getElementById('team-display');
+    const partDisplay = document.getElementById('part-display');
+
+    const waitingMsg = document.getElementById('waiting-msg');
+    const readingMsg = document.getElementById('reading-msg');
+    const activeArea = document.getElementById('active-area');
+    const pausedMsg = document.getElementById('paused-msg');
+
+    const timerText = document.getElementById('timer-text');
+    const timerProgress = document.getElementById('timer-progress');
+    const phaseLabel = document.getElementById('phase-label');
+    const answerInput = document.getElementById('answer-input');
+    const submitBtn = document.getElementById('submit-btn');
+    const answerStatus = document.getElementById('answer-status');
+    const yourAnswer = document.getElementById('your-answer');
+
+    let teamName = '';
+    let currentAnswer = '';
+    let timerInterval = null;
+
+    const CIRCUMFERENCE = 2 * Math.PI * 54;
+    timerProgress.style.strokeDasharray = CIRCUMFERENCE;
+
+    joinBtn.addEventListener('click', join);
+    teamNameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+
+    function join() {
+      const name = teamNameInput.value.trim();
+      if (!name) return;
+      teamName = name;
+      socket.emit('join-team', teamName);
+      joinScreen.classList.add('hidden');
+      gameScreen.classList.remove('hidden');
+      teamDisplay.textContent = teamName;
+    }
+
+    submitBtn.addEventListener('click', submitAnswer);
+    answerInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitAnswer(); });
+
+    function submitAnswer() {
+      const answer = answerInput.value.trim();
+      if (!answer) return;
+      currentAnswer = answer;
+      socket.emit('submit-answer', answer);
+      answerStatus.textContent = 'Ответ принят: ' + answer;
+      answerStatus.classList.remove('hidden');
+    }
+
+    function showPhase(phase) {
+      waitingMsg.classList.add('hidden');
+      readingMsg.classList.add('hidden');
+      activeArea.classList.add('hidden');
+      pausedMsg.classList.add('hidden');
+
+      if (phase === 'waiting') waitingMsg.classList.remove('hidden');
+      else if (phase === 'reading') readingMsg.classList.remove('hidden');
+      else if (phase === 'thinking' || phase === 'writing') activeArea.classList.remove('hidden');
+      else if (phase === 'paused') pausedMsg.classList.remove('hidden');
+    }
+
+    function updateTimer(timerEnd, totalSeconds) {
+      if (timerInterval) clearInterval(timerInterval);
+
+      function tick() {
+        const remaining = Math.max(0, Math.ceil((timerEnd - Date.now()) / 1000));
+        timerText.textContent = remaining;
+        const fraction = remaining / totalSeconds;
+        timerProgress.style.strokeDashoffset = CIRCUMFERENCE * (1 - fraction);
+
+        if (remaining <= 10) {
+          timerProgress.classList.add('urgent');
+        } else {
+          timerProgress.classList.remove('urgent');
+        }
+
+        if (remaining <= 0) {
+          clearInterval(timerInterval);
+        }
+      }
+
+      tick();
+      timerInterval = setInterval(tick, 200);
+    }
+
+    socket.on('game-state', (state) => {
+      if (state.part > 0) {
+        partDisplay.textContent = `Тур ${state.part} · Вопрос ${state.currentQuestion}/${state.totalQuestions}`;
+      }
+
+      document.getElementById('q-number').textContent = state.currentQuestion;
+      document.getElementById('q-number-active').textContent = state.currentQuestion;
+      document.getElementById('q-number-paused').textContent = state.currentQuestion;
+
+      showPhase(state.phase);
+
+      if (state.phase === 'thinking') {
+        phaseLabel.textContent = 'Обсуждение';
+        answerInput.disabled = false;
+        submitBtn.disabled = false;
+        answerStatus.classList.add('hidden');
+        if (state.timerEnd) updateTimer(state.timerEnd, 60);
+      } else if (state.phase === 'writing') {
+        phaseLabel.textContent = 'Запись ответа';
+        answerInput.disabled = false;
+        submitBtn.disabled = false;
+        if (state.timerEnd) updateTimer(state.timerEnd, 10);
+      } else if (state.phase === 'paused') {
+        answerInput.disabled = true;
+        submitBtn.disabled = true;
+        answerInput.value = '';
+        answerStatus.classList.add('hidden');
+        yourAnswer.textContent = currentAnswer ? `Ваш ответ: ${currentAnswer}` : 'Ответ не отправлен';
+        currentAnswer = '';
+      } else if (state.phase === 'reading') {
+        answerInput.value = '';
+        currentAnswer = '';
+        answerStatus.classList.add('hidden');
+      }
+    });
+  </script>
+</body>
+</html>
